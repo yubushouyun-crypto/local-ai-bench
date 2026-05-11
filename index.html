@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>本地 AI 模型对比工具 - 你的显卡能跑什么模型？</title>
+<meta name="description" content="输入你的显卡型号和显存，一键查询哪些本地 AI 模型能跑、速度如何。支持 Ollama、llama.cpp、GGUF 格式。">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #f5f7fa;
+    color: #1a1a1a;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  .header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff;
+    padding: 60px 24px 50px;
+    text-align: center;
+  }
+  .header h1 { font-size: clamp(24px, 4vw, 36px); font-weight: 700; margin-bottom: 10px; }
+  .header p { font-size: 15px; opacity: 0.8; max-width: 500px; margin: 0 auto; }
+  .header .badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.15);
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    margin-bottom: 20px;
+  }
+
+  .container { max-width: 900px; margin: -30px auto 40px; padding: 0 16px; }
+
+  .card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 28px;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.06);
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+  .card h2 span { color: #667eea; }
+
+  /* GPU 选择器 */
+  .gpu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .gpu-btn {
+    padding: 10px 14px;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+    font-size: 14px;
+  }
+  .gpu-btn:hover { border-color: #667eea; background: #f8f6ff; }
+  .gpu-btn.selected { border-color: #667eea; background: #eef0ff; font-weight: 600; }
+
+  /* VRAM 滑块 */
+  .vram-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .vram-row input[type="range"] { flex: 1; min-width: 200px; accent-color: #667eea; }
+  .vram-value { font-size: 20px; font-weight: 700; color: #667eea; min-width: 60px; }
+
+  /* 结果列表 */
+  .model-list { margin-top: 8px; }
+  .model-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid #f0f0f0;
+    gap: 12px;
+  }
+  .model-item:last-child { border-bottom: none; }
+  .model-info { flex: 1; }
+  .model-name { font-weight: 600; font-size: 15px; }
+  .model-name .tag {
+    display: inline-block;
+    font-size: 10px;
+    padding: 1px 8px;
+    border-radius: 8px;
+    margin-left: 6px;
+    font-weight: 400;
+  }
+  .tag-pop { background: #fff0f0; color: #e74c3c; }
+  .tag-new { background: #f0fff4; color: #27ae60; }
+  .tag-fast { background: #f0f8ff; color: #2980b9; }
+  .model-desc { font-size: 12px; color: #999; margin-top: 1px; }
+  .model-speed {
+    text-align: right;
+    font-size: 13px;
+    color: #666;
+    white-space: nowrap;
+  }
+  .model-speed .val { font-weight: 700; font-size: 15px; }
+  .speed-fast { color: #27ae60; }
+  .speed-medium { color: #f39c12; }
+  .speed-slow { color: #e74c3c; }
+
+  .filter-row {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;
+  }
+  .filter-btn {
+    padding: 6px 14px; border-radius: 16px;
+    border: 1px solid #e0e0e0;
+    background: #fff; font-size: 13px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .filter-btn:hover { border-color: #667eea; }
+  .filter-btn.active { background: #667eea; color: #fff; border-color: #667eea; }
+
+  .ad-banner {
+    background: #fafafa;
+    border: 1px dashed #e0e0e0;
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    color: #ccc;
+    font-size: 13px;
+    margin: 16px 0;
+  }
+
+  .footer {
+    text-align: center;
+    padding: 30px;
+    color: #bbb;
+    font-size: 12px;
+  }
+
+  @media (max-width: 640px) {
+    .card { padding: 20px; }
+    .model-item { flex-direction: column; align-items: flex-start; }
+    .model-speed { text-align: left; }
+    .gpu-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="badge">🔥 本地 AI · 每周更新</div>
+  <h1>你的显卡能跑什么模型？</h1>
+  <p>选显卡或填显存，告诉你哪些本地大模型能跑、速度如何</p>
+</div>
+
+<div class="container">
+  <!-- 显卡选择 -->
+  <div class="card">
+    <h2>🖥️ <span>选择你的显卡</span></h2>
+    <div class="gpu-grid" id="gpuGrid"></div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #f0f0f0;">
+      <p style="font-size:13px;color:#999;margin-bottom:8px;">或者手动设置显存大小：</p>
+      <div class="vram-row">
+        <span style="font-size:13px;color:#666;">VRAM</span>
+        <input type="range" id="vramSlider" min="2" max="96" step="1" value="8">
+        <span class="vram-value" id="vramDisplay">8 GB</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 筛选 -->
+  <div class="card">
+    <h2>🔍 <span>可运行的模型</span></h2>
+    <div class="filter-row" id="filterRow">
+      <button class="filter-btn active" data-filter="all">全部</button>
+      <button class="filter-btn" data-filter="fast">🟢 流畅运行</button>
+      <button class="filter-btn" data-filter="medium">🟡 勉强可用</button>
+      <button class="filter-btn" data-filter="text">📝 文本模型</button>
+      <button class="filter-btn" data-filter="vision">👁️ 多模态</button>
+      <button class="filter-btn" data-filter="code">💻 代码模型</button>
+    </div>
+    <div class="model-list" id="modelList"></div>
+  </div>
+
+  <!-- 广告位 -->
+  <div class="ad-banner">
+    📢 广告位招租 · 联系站长
+  </div>
+
+  <!-- 关于 -->
+  <div class="card">
+    <h2>📖 <span>关于本地 AI 模型</span></h2>
+    <p style="font-size:14px;color:#666;line-height:1.8;">
+      <b>什么是本地 AI 模型？</b><br>
+      就是在你自己的电脑上运行的大语言模型，不需要联网，数据不出本机。<br><br>
+      <b>怎么运行？</b><br>
+      装 <a href="https://ollama.com" target="_blank" style="color:#667eea;">Ollama</a> 或 <a href="https://github.com/ggerganov/llama.cpp" target="_blank" style="color:#667eea;">llama.cpp</a>，下载模型文件就能跑。<br><br>
+      <b>量化版本（Q4/Q8/GGUF）是什么？</b><br>
+      把模型压缩到更小体积，牺牲一点点精度换取能在低显存上运行。
+    </p>
+  </div>
+
+  <div class="footer">
+    <p>© 2026 LocalAI Bench · 数据仅供参考，实际性能因配置而异</p>
+  </div>
+</div>
+
+<script>
+// ===== 模型数据库 =====
+const MODELS = [
+  // 小模型（6-8GB）
+  { id:'qwen25-7b', name:'Qwen 2.5 7B Q4', desc:'通义千问 7B Q4 量化 · 中文最强小模型', vram:4, speed:45, type:'text', perf:'fast', tags:['pop'] },
+  { id:'llama32-3b', name:'Llama 3.2 3B', desc:'Meta 最新小模型 · 速度极快', vram:2.5, speed:80, type:'text', perf:'fast', tags:['new','fast'] },
+  { id:'deepseek-coder-6.7b', name:'DeepSeek Coder 6.7B Q4', desc:'代码能力突出 · 适合编程助手', vram:4, speed:40, type:'code', perf:'fast' },
+  { id:'gemma2-9b', name:'Gemma 2 9B Q4', desc:'Google 出品 · 指令跟随好', vram:5, speed:35, type:'text', perf:'fast', tags:['new'] },
+  { id:'qwen25-7b-code', name:'Qwen 2.5 Coder 7B Q4', desc:'Qwen 代码版 · 中文代码模型', vram:4, speed:42, type:'code', perf:'fast' },
+  { id:'llama32-11b', name:'Llama 3.2 11B Q4', desc:'多模态版 · 能看图', vram:6, speed:30, type:'vision', perf:'fast' },
+  { id:'minicpm-v', name:'MiniCPM-V 8B Q4', desc:'端侧多模态模型 · 图+文', vram:5, speed:32, type:'vision', perf:'fast' },
+  
+  // 中模型（8-12GB）
+  { id:'qwen25-14b', name:'Qwen 2.5 14B Q4', desc:'中等规模 · 中文效果好', vram:8, speed:22, type:'text', perf:'medium' },
+  { id:'deepseek-v2-lite', name:'DeepSeek V2 Lite Q4', desc:'DeepSeek 轻量版', vram:7, speed:25, type:'text', perf:'medium' },
+  { id:'codeqwen-14b', name:'CodeQwen 14B Q4', desc:'代码模型 · 中等规模', vram:8, speed:20, type:'code', perf:'medium' },
+  { id:'yi-1.5-9b', name:'Yi 1.5 9B Q4', desc:'零一万物出品 · 中文benchmark强', vram:5, speed:35, type:'text', perf:'fast' },
+  { id:'glm4-9b', name:'GLM-4 9B Q4', desc:'智谱 AI · 中文原生', vram:5, speed:33, type:'text', perf:'fast' },
+  
+  // 大模型（12-24GB）
+  { id:'qwen25-32b', name:'Qwen 2.5 32B Q4', desc:'Qwen 大杯 · 接近 GPT 水平', vram:16, speed:12, type:'text', perf:'slow' },
+  { id:'codestral-22b', name:'Codestral 22B Q4', desc:'Mistral 代码模型 · Strong', vram:12, speed:15, type:'code', perf:'medium' },
+  { id:'deepseek-v2', name:'DeepSeek V2 16B Q4', desc:'DeepSeek 第二代', vram:10, speed:18, type:'text', perf:'medium' },
+  { id:'llama-3-70b-q2', name:'Llama 3 70B Q2', desc:'极致量化 · 70B 压到 20GB', vram:20, speed:5, type:'text', perf:'slow', tags:['pop'] },
+  
+  // 超大模型（24GB+）
+  { id:'qwen2.5-72b', name:'Qwen 2.5 72B Q4', desc:'千问最大杯', vram:40, speed:4, type:'text', perf:'slow' },
+  { id:'llama-3-70b', name:'Llama 3 70B Q4', desc:'Meta 最强开源', vram:40, speed:4, type:'text', perf:'slow' },
+  { id:'deepseek-v3', name:'DeepSeek V3 Q4', desc:'DeepSeek 最强', vram:70, speed:2, type:'text', perf:'slow' },
+];
+
+// ===== 显卡数据库 =====
+const GPUS = [
+  { name:'RTX 3060 12GB', vram:12, brand:'NVIDIA' },
+  { name:'RTX 4060 8GB', vram:8, brand:'NVIDIA' },
+  { name:'RTX 4070 12GB', vram:12, brand:'NVIDIA' },
+  { name:'RTX 4080 16GB', vram:16, brand:'NVIDIA' },
+  { name:'RTX 4090 24GB', vram:24, brand:'NVIDIA' },
+  { name:'RTX 5090 32GB', vram:32, brand:'NVIDIA' },
+  { name:'RX 7800 XT 16GB', vram:16, brand:'AMD' },
+  { name:'RX 7900 XTX 24GB', vram:24, brand:'AMD' },
+  { name:'Apple M1 16GB', vram:14, brand:'Apple' },
+  { name:'Apple M2 24GB', vram:22, brand:'Apple' },
+  { name:'Apple M4 24GB', vram:22, brand:'Apple' },
+  { name:'Apple M4 Max 48GB', vram:46, brand:'Apple' },
+  { name:'Apple M4 Max 64GB', vram:62, brand:'Apple' },
+  { name:'Apple M4 Ultra 128GB', vram:96, brand:'Apple' },
+];
+
+// ===== 渲染 =====
+let currentVRAM = 8;
+let currentFilter = 'all';
+
+function renderGPUs() {
+  const grid = document.getElementById('gpuGrid');
+  grid.innerHTML = GPUS.map(g => `
+    <div class="gpu-btn" data-vram="${g.vram}" onclick="selectGPU(${g.vram}, this)">
+      ${g.name}
+      <br><span style="font-size:11px;color:#999;">${g.vram}GB ${g.brand}</span>
+    </div>
+  `).join('');
+}
+
+function selectGPU(vram, el) {
+  document.querySelectorAll('.gpu-btn').forEach(b => b.classList.remove('selected'));
+  if (el) el.classList.add('selected');
+  currentVRAM = vram;
+  document.getElementById('vramSlider').value = vram;
+  document.getElementById('vramDisplay').textContent = vram + ' GB';
+  renderModels();
+}
+
+function renderModels() {
+  const list = document.getElementById('modelList');
+  
+  let filtered = MODELS.filter(m => m.vram <= currentVRAM);
+  
+  if (currentFilter === 'fast') filtered = filtered.filter(m => m.perf === 'fast');
+  else if (currentFilter === 'medium') filtered = filtered.filter(m => m.perf === 'medium');
+  else if (currentFilter === 'text') filtered = filtered.filter(m => m.type === 'text');
+  else if (currentFilter === 'vision') filtered = filtered.filter(m => m.type === 'vision');
+  else if (currentFilter === 'code') filtered = filtered.filter(m => m.type === 'code');
+  
+  filtered.sort((a, b) => a.vram - b.vram);
+  
+  if (filtered.length === 0) {
+    list.innerHTML = '<p style="text-align:center;padding:30px;color:#999;">没有符合条件的模型 🤷</p>';
+    return;
+  }
+  
+  list.innerHTML = filtered.map(m => {
+    const speedClass = m.perf === 'fast' ? 'speed-fast' : m.perf === 'medium' ? 'speed-medium' : 'speed-slow';
+    const speedLabel = m.perf === 'fast' ? '🟢 流畅' : m.perf === 'medium' ? '🟡 可用' : '🔴 较慢';
+    const tags = (m.tags || []).map(t => `<span class="tag tag-${t}">${t === 'pop' ? '热门' : t === 'new' ? '新版' : t === 'fast' ? '极速' : t}</span>`).join('');
+    
+    return `
+      <div class="model-item">
+        <div class="model-info">
+          <div class="model-name">${m.name}${tags}</div>
+          <div class="model-desc">${m.desc}</div>
+          <div style="font-size:11px;color:#bbb;">需 ${m.vram}GB · ${m.type === 'text' ? '📝文本' : m.type === 'code' ? '💻代码' : '👁️多模态'}</div>
+        </div>
+        <div class="model-speed ${speedClass}">
+          <div class="val">${speedLabel}</div>
+          <div>~${m.speed} token/s</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ===== 事件绑定 =====
+document.getElementById('vramSlider').addEventListener('input', function() {
+  currentVRAM = parseFloat(this.value);
+  document.getElementById('vramDisplay').textContent = currentVRAM + ' GB';
+  document.querySelectorAll('.gpu-btn').forEach(b => b.classList.remove('selected'));
+  renderModels();
+});
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    currentFilter = this.dataset.filter;
+    renderModels();
+  });
+});
+
+// ===== 启动 =====
+renderGPUs();
+renderModels();
+</script>
+</head>
+</html>
